@@ -1,8 +1,18 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+beforeAll(() => {
+  window.matchMedia = window.matchMedia || ((q) => ({
+    matches: false, media: q, addEventListener() {}, removeEventListener() {},
+    addListener() {}, removeListener() {},
+  }));
+  window.IntersectionObserver = window.IntersectionObserver || class {
+    observe() {} unobserve() {} disconnect() {}
+  };
+});
+
+test('renders hero heading and project section', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  expect(screen.getByText(/Sidontaq/i)).toBeInTheDocument();
 });
