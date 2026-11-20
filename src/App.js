@@ -1,535 +1,195 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  motion,
-  AnimatePresence,
-  animate,
-  useInView,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from 'framer-motion';
-import {
-  FaGithub, FaEnvelope, FaArrowRight, FaArrowUpRightFromSquare as FaArrowUpRight, FaBars, FaXmark as FaTimes,
-  FaMoon, FaSun, FaCheck, FaHeart,
-} from 'react-icons/fa6';
-import { NAV, PROFILE, PROJECTS, STATS, TECH } from './data';
+import { PROFILE, PROJECTS, SKILLS } from './data';
 
-const EASE = [0.22, 1, 0.36, 1];
+const MARKERS = ['var(--m1)', 'var(--m2)', 'var(--m3)', 'var(--m4)', 'var(--m5)'];
+const marker = (i) => MARKERS[i % MARKERS.length];
 
-/* ---------- helpers ---------- */
-
-function useMediaQuery(query) {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(query).matches : false
-  );
+/* Adds the "in" class once, when the element first scrolls into view.
+   Everything is fully visible before that; the class only triggers the entrance animation. */
+function useReveal(initial = false) {
+  const ref = useRef(null);
+  const [seen, setSeen] = useState(initial);
   useEffect(() => {
-    const mq = window.matchMedia(query);
-    const onChange = () => setMatches(mq.matches);
-    onChange();
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, [query]);
-  return matches;
-}
-
-function useTheme() {
-  const [theme, setTheme] = useState(() => {
-    try {
-      const saved = localStorage.getItem('theme');
-      if (saved) return saved;
-    } catch (e) { /* ignore */ }
-    return 'dark';
-  });
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try { localStorage.setItem('theme', theme); } catch (e) { /* ignore */ }
-  }, [theme]);
-  return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))];
-}
-
-function useActiveSection(ids) {
-  const [active, setActive] = useState(ids[0]);
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => e.isIntersecting && setActive(e.target.id));
-      },
-      { rootMargin: '-45% 0px -50% 0px' }
+    const el = ref.current;
+    if (!el || seen) return undefined;
+    if (!('IntersectionObserver' in window)) { setSeen(true); return undefined; }
+    const io = new IntersectionObserver(
+      ([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } },
+      { threshold: 0.18 }
     );
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
-  }, [ids]);
-  return active;
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  return [ref, seen ? 'in' : ''];
 }
 
-/* ---------- small animation primitives ---------- */
+function Reveal({ as: Tag = 'div', className = '', initial = false, children, ...rest }) {
+  const [ref, cls] = useReveal(initial);
+  return <Tag ref={ref} className={`${className} ${cls}`.trim()} {...rest}>{children}</Tag>;
+}
 
-function Reveal({ children, delay = 0, y = 32, className = '', as = 'div' }) {
-  const Tag = motion[as];
-  return (
-    <Tag
-      className={className}
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-80px' }}
-      transition={{ duration: 0.8, delay, ease: EASE }}
-    >
-      {children}
-    </Tag>
+const Circle = () => (
+  <svg viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden="true">
+    <path className="s r d" pathLength="1" style={{ '--dd': '1.4s', '--dl': '.8s' }}
+      d="M20 36C10 8 200 -4 270 16S290 62 150 64 6 56 14 26 120 6 160 6" />
+  </svg>
+);
+
+const Underline = () => (
+  <svg className="ul" viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true">
+    <path className="s r d" pathLength="1" d="M3 12C30 2 40 20 70 10S110 2 140 12s40 8 70-2 60 6 86 0" />
+  </svg>
+);
+
+const Tick = () => (
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    <path className="s r t d" pathLength="1" d="M3 11l5 5L17 4" />
+  </svg>
+);
+
+function Nav() {
+  const link = (href, label) => (
+    <a href={href}>
+      {label}
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <path className="s t r" d="M8 22C6 6 90 2 96 18S60 38 20 34 4 10 30 6" />
+      </svg>
+    </a>
   );
-}
-
-function SplitWords({ text, className = '', delay = 0, inView = false }) {
-  const words = text.split(' ');
-  const trigger = inView
-    ? { whileInView: 'show', viewport: { once: true, margin: '-80px' } }
-    : { animate: 'show' };
   return (
-    <motion.span
-      className={className}
-      initial="hidden"
-      {...trigger}
-      transition={{ staggerChildren: 0.07, delayChildren: delay }}
-      aria-label={text}
-    >
-      {words.map((w, i) => (
-        <span className="word-mask" key={i} aria-hidden="true">
-          <motion.span
-            className="word"
-            variants={{ hidden: { y: '110%' }, show: { y: 0 } }}
-            transition={{ duration: 0.8, ease: EASE }}
-          >
-            {w}
-          </motion.span>
-          {i < words.length - 1 ? ' ' : ''}
-        </span>
-      ))}
-    </motion.span>
-  );
-}
-
-function CountUp({ to, suffix = '' }) {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true });
-  const reduce = useReducedMotion();
-  const [n, setN] = useState(reduce ? to : 0);
-  useEffect(() => {
-    if (!inView || reduce) return undefined;
-    const controls = animate(0, to, {
-      duration: 1.6,
-      ease: EASE,
-      onUpdate: (v) => setN(Math.round(v)),
-    });
-    return () => controls.stop();
-  }, [inView, to, reduce]);
-  return <span ref={ref}>{n}{suffix}</span>;
-}
-
-function Magnetic({ children, className = '', ...props }) {
-  const ref = useRef(null);
-  const reduce = useReducedMotion();
-  const x = useSpring(useMotionValue(0), { stiffness: 220, damping: 18 });
-  const y = useSpring(useMotionValue(0), { stiffness: 220, damping: 18 });
-  const onMove = (e) => {
-    if (reduce || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    x.set((e.clientX - (r.left + r.width / 2)) * 0.25);
-    y.set((e.clientY - (r.top + r.height / 2)) * 0.35);
-  };
-  const reset = () => { x.set(0); y.set(0); };
-  return (
-    <motion.a
-      ref={ref}
-      className={className}
-      style={{ x, y }}
-      onMouseMove={onMove}
-      onMouseLeave={reset}
-      whileTap={{ scale: 0.96 }}
-      {...props}
-    >
-      {children}
-    </motion.a>
-  );
-}
-
-/* ---------- chrome: progress bar, cursor, navbar ---------- */
-
-function ScrollProgress() {
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.001 });
-  return <motion.div className="scroll-progress" style={{ scaleX }} />;
-}
-
-function CursorGlow() {
-  const fine = useMediaQuery('(hover: hover) and (pointer: fine)');
-  const reduce = useReducedMotion();
-  const x = useMotionValue(-100);
-  const y = useMotionValue(-100);
-  const sx = useSpring(x, { stiffness: 400, damping: 30, mass: 0.4 });
-  const sy = useSpring(y, { stiffness: 400, damping: 30, mass: 0.4 });
-  useEffect(() => {
-    if (!fine || reduce) return undefined;
-    const move = (e) => { x.set(e.clientX); y.set(e.clientY); };
-    window.addEventListener('mousemove', move, { passive: true });
-    return () => window.removeEventListener('mousemove', move);
-  }, [fine, reduce, x, y]);
-  if (!fine || reduce) return null;
-  return <motion.div className="cursor-glow" style={{ x: sx, y: sy }} aria-hidden="true" />;
-}
-
-function Navbar({ theme, toggleTheme }) {
-  const [open, setOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-  const active = useActiveSection(NAV.map((n) => n.id));
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : '';
-    return () => { document.body.style.overflow = ''; };
-  }, [open]);
-
-  return (
-    <>
-      <motion.header
-        className={`navbar ${scrolled ? 'is-scrolled' : ''}`}
-        initial={{ y: -80, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.8, ease: EASE, delay: 0.1 }}
-      >
-        <a href="#home" className="brand" aria-label="Back to top">
-          <span className="brand-mark">K</span>
-          <span className="brand-name">Kharisman</span>
-        </a>
-
-        <nav className="nav-links" aria-label="Main">
-          {NAV.map((n) => (
-            <a key={n.id} href={`#${n.id}`} className={active === n.id ? 'active' : ''}>
-              {active === n.id && (
-                <motion.span layoutId="nav-pill" className="nav-pill" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />
-              )}
-              <span className="nav-label">{n.label}</span>
-            </a>
-          ))}
+    <header className="nav">
+      <div className="wrap">
+        <a className="logo" href="#atas">kharisman.</a>
+        <nav className="links" aria-label="Menu">
+          {link('#skill', 'Skill')}
+          {link('#proyek', 'Proyek')}
+          {link('#kontak', 'Kontak')}
         </nav>
-
-        <div className="nav-actions">
-          <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={theme}
-                initial={{ rotate: -90, opacity: 0, scale: 0.6 }}
-                animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                exit={{ rotate: 90, opacity: 0, scale: 0.6 }}
-                transition={{ duration: 0.2 }}
-                className="icon-swap"
-              >
-                {theme === 'dark' ? <FaSun /> : <FaMoon />}
-              </motion.span>
-            </AnimatePresence>
-          </button>
-          <a href={PROFILE.github} target="_blank" rel="noopener noreferrer" className="pill-btn nav-gh">
-            <FaGithub /> GitHub
-          </a>
-          <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
-            <FaBars />
-          </button>
-        </div>
-      </motion.header>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className="mobile-menu"
-            initial={{ clipPath: 'circle(0% at calc(100% - 40px) 40px)' }}
-            animate={{ clipPath: 'circle(150% at calc(100% - 40px) 40px)' }}
-            exit={{ clipPath: 'circle(0% at calc(100% - 40px) 40px)' }}
-            transition={{ duration: 0.6, ease: EASE }}
-          >
-            <button className="icon-btn menu-close" onClick={() => setOpen(false)} aria-label="Close menu">
-              <FaTimes />
-            </button>
-            <nav aria-label="Mobile">
-              {NAV.map((n, i) => (
-                <motion.a
-                  key={n.id}
-                  href={`#${n.id}`}
-                  onClick={() => setOpen(false)}
-                  initial={{ opacity: 0, y: 30 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 + i * 0.07, duration: 0.6, ease: EASE }}
-                >
-                  <span className="mm-index">0{i + 1}</span> {n.label}
-                </motion.a>
-              ))}
-            </nav>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+      </div>
+    </header>
   );
 }
-
-/* ---------- sections ---------- */
 
 function Hero() {
-  const ref = useRef(null);
-  const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const blobY1 = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : 180]);
-  const blobY2 = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : -120]);
-  const contentY = useTransform(scrollYProgress, [0, 1], [0, reduce ? 0 : 90]);
-  const contentOpacity = useTransform(scrollYProgress, [0, 0.8], [1, reduce ? 1 : 0]);
-
   return (
-    <section id="home" className="hero" ref={ref}>
-      <div className="aurora" aria-hidden="true">
-        <motion.div className="blob blob-a" style={{ y: blobY1 }} />
-        <motion.div className="blob blob-b" style={{ y: blobY2 }} />
-        <motion.div className="blob blob-c" style={{ y: blobY1 }} />
-        <div className="grid-overlay" />
-      </div>
-
-      <motion.div className="hero-inner" style={{ y: contentY, opacity: contentOpacity }}>
-        <motion.div
-          className="avatar"
-          initial={{ opacity: 0, scale: 0.6, rotate: -12 }}
-          animate={{ opacity: 1, scale: 1, rotate: 0 }}
-          transition={{ duration: 1, ease: EASE, delay: 0.2 }}
-        >
-          <span className="avatar-ring" aria-hidden="true" />
-          <img src={PROFILE.avatar} alt={PROFILE.name} width="132" height="132" />
-          <span className="status-dot" title="Open to opportunities" />
-        </motion.div>
-
-        <motion.p
-          className="eyebrow"
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4, duration: 0.7, ease: EASE }}
-        >
-          <span className="pulse" /> Available for new projects
-        </motion.p>
-
-        <h1 className="hero-title">
-          <SplitWords text="Hi, I'm" delay={0.5} className="line" />
-          <br />
-          <SplitWords text={PROFILE.name} delay={0.7} className="line gradient-text" />
+    <section className="wrap hero in" id="hero">
+      <div>
+        <span className="hi">halo, nama saya</span>
+        <h1 className="disp">
+          Kharisman <span className="mk" style={{ '--c': 'var(--m1)' }}>Anggelo</span>
         </h1>
-
-        <motion.p
-          className="hero-lead"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.1, duration: 0.8, ease: EASE }}
-        >
-          A <strong>Full Stack Developer</strong> crafting fast, friendly apps with{' '}
-          <strong>Flutter</strong> on mobile and <strong>Laravel</strong> on the backend.
-        </motion.p>
-
-        <motion.div
-          className="hero-cta"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.25, duration: 0.8, ease: EASE }}
-        >
-          <Magnetic href="#projects" className="btn btn-primary">
-            View projects <FaArrowRight />
-          </Magnetic>
-          <Magnetic href={`mailto:${PROFILE.email}`} className="btn btn-ghost">
-            <FaEnvelope /> Say hello
-          </Magnetic>
-        </motion.div>
-
-        <motion.dl
-          className="stats"
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.4, duration: 0.8, ease: EASE }}
-        >
-          {STATS.map((s) => (
-            <div key={s.label} className="stat">
-              <dt>{s.label}</dt>
-              <dd><CountUp to={s.value} suffix={s.suffix} /></dd>
-            </div>
-          ))}
-        </motion.dl>
-      </motion.div>
-
-      <a href="#tech" className="scroll-hint" aria-label="Scroll to content">
-        <span className="mouse"><span className="wheel" /></span>
-      </a>
-    </section>
-  );
-}
-
-function Marquee() {
-  const items = TECH.flatMap((g) => g.items);
-  const loop = [...items, ...items];
-  return (
-    <div className="marquee" aria-hidden="true">
-      <div className="marquee-track">
-        {loop.map((t, i) => {
-          const Icon = t.icon;
-          return (
-            <span className="marquee-item" key={i}>
-              <Icon style={{ color: t.color }} /> {t.name}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function SectionHead({ kicker, title, sub }) {
-  return (
-    <div className="section-head">
-      <Reveal as="p" className="kicker">{kicker}</Reveal>
-      <h2 className="section-title"><SplitWords text={title} inView /></h2>
-      <Reveal as="p" className="section-sub" delay={0.15}>{sub}</Reveal>
-    </div>
-  );
-}
-
-function SpotlightCard({ children, className = '', style, ...rest }) {
-  const onMove = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
-  };
-  return (
-    <div className={`spotlight ${className}`} onMouseMove={onMove} style={style} {...rest}>
-      {children}
-    </div>
-  );
-}
-
-function TechSection() {
-  return (
-    <section id="tech" className="section">
-      <div className="container">
-        <SectionHead kicker="01 — Skills" title="Tools I build with" sub="A focused stack, used across real projects." />
-        <div className="bento">
-          {TECH.map((group, gi) => (
-            <motion.div
-              key={group.title}
-              className={`bento-cell bento-${gi}`}
-              initial={{ opacity: 0, y: 40, scale: 0.96 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              viewport={{ once: true, margin: '-60px' }}
-              transition={{ duration: 0.8, delay: (gi % 3) * 0.1, ease: EASE }}
-            >
-              <SpotlightCard className="bento-card">
-                <h3>{group.title}</h3>
-                <p>{group.blurb}</p>
-                <ul>
-                  {group.items.map((t, i) => {
-                    const Icon = t.icon;
-                    return (
-                      <motion.li
-                        key={t.name}
-                        initial={{ opacity: 0, x: -12 }}
-                        whileInView={{ opacity: 1, x: 0 }}
-                        viewport={{ once: true }}
-                        transition={{ delay: 0.25 + i * 0.07, duration: 0.5, ease: EASE }}
-                        whileHover={{ y: -3 }}
-                      >
-                        <Icon style={{ color: t.color }} /> {t.name}
-                      </motion.li>
-                    );
-                  })}
-                </ul>
-              </SpotlightCard>
-            </motion.div>
-          ))}
+        <div className="role disp">
+          Full Stack Developer
+          <Circle />
+        </div>
+        <p className="lead">
+          Mahasiswa Informatika yang membuat aplikasi mobile dengan <b>Flutter</b> dan
+          sistem backend dengan <b>Laravel</b>. Halaman ini berisi proyek dan alat yang saya pakai.
+        </p>
+        <div className="btns">
+          <a className="btn slap" style={{ '--c': 'var(--m3)', '--r': '-2deg', '--dl': '.4s' }} href="#proyek">Lihat proyek</a>
+          <a className="btn slap" style={{ '--c': 'var(--m2)', '--r': '2deg', '--dl': '.55s' }} href="#kontak">Kirim pesan</a>
         </div>
       </div>
+
+      <div className="stage">
+        <svg className="arrow-ph" viewBox="0 0 120 90" aria-hidden="true">
+          <path className="s d" pathLength="1" style={{ '--dl': '1.4s' }} d="M8 8C40 70 80 78 108 52M108 52l-18-2M108 52l-4 17" />
+        </svg>
+        <div className="polaroid slap" style={{ '--r': '-4deg', '--dl': '.3s' }}>
+          <img src={`${process.env.PUBLIC_URL}/avatar.jpg`} alt="Foto Kharisman Anggelo" width="272" height="272" />
+          <span>ini saya</span>
+        </div>
+        <div className="sticky n1 slap" style={{ '--c': 'var(--m1)', '--r': '5deg', '--dl': '.8s' }}>
+          Flutter di HP, Laravel di server.
+        </div>
+        <div className="sticky n2 slap" style={{ '--c': 'var(--m2)', '--r': '-5deg', '--dl': '1s' }}>
+          Mahasiswa Informatika.
+        </div>
+        <svg className="fl" style={{ right: '2%', top: '2%', width: 64, '--k': -0.08 }} viewBox="0 0 60 60" aria-hidden="true">
+          <path className="s r d" pathLength="1" style={{ '--dl': '1.2s' }} d="M30 4l7 17 18 2-14 12 5 18-16-10-16 10 5-18L5 23l18-2z" />
+        </svg>
+        <svg className="fl" style={{ left: '40%', bottom: '-2%', width: 70, '--k': 0.06 }} viewBox="0 0 70 70" aria-hidden="true">
+          <path className="s d" pathLength="1" style={{ '--dl': '1.4s' }} d="M35 35c0-6 8-6 8 0s-12 10-16 0S36 14 48 22s12 28-6 32-30-8-28-24S34 -2 52 6" />
+        </svg>
+      </div>
     </section>
   );
 }
 
-function ProjectCard({ project, index, total, progress, stack }) {
-  const Icon = project.icon;
-  const target = 1 - (total - 1 - index) * 0.045;
-  const scale = useTransform(progress, [index / total, 1], [1, target]);
+function SectionHead({ id, title, sub }) {
   return (
-    <div className="stack-slot" style={stack ? { top: `calc(96px + ${index * 22}px)` } : undefined}>
-      <motion.article
-        className="project"
-        style={{ '--c': project.color, scale: stack ? scale : 1 }}
-      >
-        <SpotlightCard className="project-inner">
-          <div className="project-visual">
-            <span className="project-no">0{index + 1}</span>
-            <motion.div
-              className="project-icon"
-              whileInView={{ rotate: [0, -8, 0] }}
-              viewport={{ once: true }}
-              transition={{ duration: 1.2, ease: EASE }}
-            >
-              <Icon />
-            </motion.div>
-            <span className="project-type">{project.type}</span>
-          </div>
+    <Reveal className="head">
+      <h2 className="disp" id={id}>
+        <span>{title}</span>
+        <Underline />
+      </h2>
+      <p className="sub">{sub}</p>
+    </Reveal>
+  );
+}
 
-          <div className="project-body">
+function Skills() {
+  return (
+    <section className="sec wrap" id="skill" aria-labelledby="skill-h">
+      <SectionHead id="skill-h" title="Yang saya pakai" sub="Satu stack yang dipakai berulang di proyek-proyek saya." />
+      <div className="skills">
+        {SKILLS.map((g, i) => (
+          <Reveal
+            as="article"
+            key={g.title}
+            className={`paper slap${g.wide ? ' sk-wide' : ''}`}
+            style={{ '--r': `${[-1.2, 1, -0.8, 1.3, -1][i]}deg`, '--dl': `${(i % 3) * 0.12}s` }}
+          >
+            <span className="tape" style={{ '--c1': marker(i), '--c2': '#fff', '--tr': `${i % 2 ? 4 : -4}deg` }} />
+            <h3 className="disp">
+              <svg viewBox="0 0 46 46" className="rough" aria-hidden="true">{g.icon}</svg>
+              {g.title}
+            </h3>
+            <p>{g.blurb}</p>
             <div className="chips">
-              {project.platform.map((p) => <span key={p} className="chip chip-solid">{p}</span>)}
-            </div>
-            <h3>{project.name}</h3>
-            <p>{project.description}</p>
-            <ul className="features">
-              {project.features.map((f) => (
-                <li key={f}><FaCheck /> {f}</li>
+              {g.items.map((x, j) => (
+                <span key={x} className="chip" style={{ '--c': marker(i + j), '--r': `${((j % 3) - 1) * 2}deg` }}>{x}</span>
               ))}
-            </ul>
-            <div className="chips">
-              {project.tech.map((t) => <span key={t} className="chip">{t}</span>)}
             </div>
-            <a href={project.github} target="_blank" rel="noopener noreferrer" className="project-link">
-              <FaGithub /> View on GitHub <FaArrowUpRight />
-            </a>
-          </div>
-        </SpotlightCard>
-      </motion.article>
-    </div>
+          </Reveal>
+        ))}
+      </div>
+    </section>
   );
 }
 
-function ProjectsSection() {
-  const ref = useRef(null);
-  const wide = useMediaQuery('(min-width: 900px)');
-  const reduce = useReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] });
-  const stack = wide && !reduce;
-
+function Projects() {
   return (
-    <section id="projects" className="section">
-      <div className="container">
-        <SectionHead kicker="02 — Work" title="Featured projects" sub="Selected work from my GitHub. Scroll to explore." />
-        <div className={`project-stack ${stack ? 'is-stacked' : ''}`} ref={ref}>
-          {PROJECTS.map((p, i) => (
-            <ProjectCard
-              key={p.id}
-              project={p}
-              index={i}
-              total={PROJECTS.length}
-              progress={scrollYProgress}
-              stack={stack}
-            />
-          ))}
-        </div>
+    <section className="sec wrap" id="proyek" aria-labelledby="proyek-h">
+      <SectionHead id="proyek-h" title="Proyek saya" sub="Empat proyek dari GitHub. Gambar di sebelahnya tergambar saat kartunya masuk layar." />
+      <div className="projs">
+        {PROJECTS.map((p, i) => (
+          <Reveal as="article" className="proj" key={p.name}>
+            <div className="pic">
+              <span className="blob" style={{ '--c': p.color, '--r': `${i % 2 ? -8 : 8}deg` }} />
+              <svg className="rough" viewBox={p.viewBox} aria-hidden="true">{p.art}</svg>
+            </div>
+            <div className="paper slap" style={{ '--r': `${i % 2 ? 1.2 : -1.2}deg` }}>
+              <span className="tape" style={{ '--c1': marker(i + 1), '--c2': '#fff', '--tr': `${i % 2 ? 5 : -5}deg` }} />
+              <span className="status" style={{ '--c': p.color }}>{p.status}</span>
+              <span className="no">Proyek {i + 1}</span>
+              <h3 className="disp"><span className="mk" style={{ '--c': p.color }}>{p.name}</span></h3>
+              <p>{p.desc}</p>
+              <ul className="feat">
+                {p.features.map((f) => <li key={f}><Tick />{f}</li>)}
+              </ul>
+              <div className="chips">
+                {p.tech.map((t, j) => (
+                  <span key={t} className="chip" style={{ '--c': marker(i + j), '--r': `${((j % 3) - 1) * 2}deg` }}>{t}</span>
+                ))}
+              </div>
+              <a className="glink" href={p.url} target="_blank" rel="noopener noreferrer">
+                buka di GitHub <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          </Reveal>
+        ))}
       </div>
     </section>
   );
@@ -537,59 +197,83 @@ function ProjectsSection() {
 
 function Contact() {
   return (
-    <section id="contact" className="section contact">
-      <div className="container">
-        <Reveal className="contact-card">
-          <div className="aurora small" aria-hidden="true">
-            <div className="blob blob-a" />
-            <div className="blob blob-b" />
-          </div>
-          <p className="kicker">03 — Contact</p>
-          <h2 className="contact-title">
-            <SplitWords text="Let's build something great together." inView />
-          </h2>
-          <p className="section-sub">
-            Open to new projects, collaborations, and opportunities. My inbox is always open.
-          </p>
-          <div className="hero-cta center">
-            <Magnetic href={`mailto:${PROFILE.email}`} className="btn btn-primary">
-              <FaEnvelope /> {PROFILE.email}
-            </Magnetic>
-            <Magnetic href={PROFILE.github} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
-              <FaGithub /> GitHub
-            </Magnetic>
-          </div>
-        </Reveal>
+    <Reveal as="section" className="contact wrap" id="kontak" aria-labelledby="kontak-h">
+      <div className="cbox slap">
+        <svg className="env" viewBox="0 0 110 80" aria-hidden="true">
+          <path className="s d" pathLength="1" style={{ '--dl': '.6s' }} d="M8 14h94v58H8zM8 14l47 34 47-34" />
+        </svg>
+        <h2 className="disp" id="kontak-h">Tulis surat untuk saya</h2>
+        <p>Terbuka untuk proyek, kolaborasi, atau sekadar ngobrol soal Flutter dan Laravel.</p>
+        <a className="mail" href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
+        <div className="btns">
+          <a className="btn" style={{ '--c': 'var(--m3)', '--r': '-2deg' }} href={PROFILE.github} target="_blank" rel="noopener noreferrer">
+            GitHub saya
+          </a>
+        </div>
       </div>
-    </section>
+    </Reveal>
   );
 }
 
 function Footer() {
   return (
-    <footer className="footer">
-      <div className="container footer-inner">
-        <p>© {new Date().getFullYear()} {PROFILE.name}. Informatics student.</p>
-        <p>Built with <FaHeart className="heart" aria-label="love" /> React &amp; Framer Motion</p>
-        <a href="#home" className="to-top">Back to top ↑</a>
-      </div>
+    <footer className="wrap foot">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path className="s r" d="M20 34C4 22 4 8 14 7c4 0 6 3 6 5 0-2 2-5 6-5 10 1 10 15-6 27z" />
+      </svg>
+      {' '}Digambar pakai pulpen, kertas, dan React. © {new Date().getFullYear()} {PROFILE.name}
     </footer>
   );
 }
 
+/* A marker line that draws itself down the page as you scroll, and doodles that drift. */
+function useScrollEffects(pageRef, pathRef) {
+  useEffect(() => {
+    const page = pageRef.current;
+    const path = pathRef.current;
+    if (!page || !path) return undefined;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = page.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, (-r.top + window.innerHeight * 0.65) / r.height));
+      path.style.strokeDashoffset = (1 - p).toFixed(4);
+      page.style.setProperty('--sy', window.scrollY);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [pageRef, pathRef]);
+}
+
 export default function App() {
-  const [theme, toggleTheme] = useTheme();
+  const pageRef = useRef(null);
+  const pathRef = useRef(null);
+  useScrollEffects(pageRef, pathRef);
   return (
-    <div className="app">
-      <a className="skip-link" href="#tech">Skip to content</a>
-      <ScrollProgress />
-      <CursorGlow />
-      <Navbar theme={theme} toggleTheme={toggleTheme} />
-      <main>
+    <div className="page" ref={pageRef}>
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+        <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3.4" />
+        </filter>
+      </svg>
+      <svg className="trail" viewBox="0 0 1000 3600" preserveAspectRatio="none" aria-hidden="true">
+        <path ref={pathRef} pathLength="1"
+          d="M70 560C260 640 120 840 360 860S620 700 560 900 240 1020 330 1170 700 1180 760 1010 980 1100 880 1350 360 1330 200 1480 120 1700 380 1760 520 1930 460 2150 620 2200 700 2050 940 2160 850 2380 520 2400 300 2600 140 2800 380 2950 560 3050 700 3250" />
+      </svg>
+      <a className="skip" href="#skill">Lewati ke konten</a>
+      <Nav />
+      <main id="atas">
         <Hero />
-        <Marquee />
-        <TechSection />
-        <ProjectsSection />
+        <Skills />
+        <Projects />
         <Contact />
       </main>
       <Footer />
